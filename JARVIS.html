@@ -1,0 +1,219 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <!-- Directivas Estrictas de App de Apple -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="JARVIS">
+    <!-- Icono de la App (Reactor Arc de Stark) -->
+    <link rel="apple-touch-icon" href="https://i.imgur.com/8QZ8gS6.png">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>J.A.R.V.I.S. Mainframe</title>
+    <style>
+        :root { 
+            --bg-pure: #010104; 
+            --cyan-bright: #00f2fe; 
+            --border-stark: rgba(0, 242, 254, 0.15); 
+            --orange-alert: #ff5500; 
+        }
+        body { 
+            background-color: var(--bg-pure); 
+            color: #ffffff; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; 
+            margin: 0; 
+            padding: 10px; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            box-sizing: border-box; 
+        }
+        .mainframe-container { 
+            width: 100%; 
+            max-width: 360px; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            box-sizing: border-box;
+            background-image: radial-gradient(circle at 50% 20%, rgba(0, 242, 254, 0.08) 0%, transparent 80%);
+            padding: 15px;
+        }
+        
+        .orb-master-zone { display: flex; justify-content: center; align-items: center; height: 140px; margin-bottom: 5px; position: relative; }
+        .orb-outer { width: 120px; height: 120px; position: relative; border-radius: 50%; box-shadow: 0 0 25px rgba(0, 242, 254, 0.1); }
+        #canvas-orb { position: absolute; top: 0; left: 0; border-radius: 50%; }
+        
+        .mode-selector-zone { margin-bottom: 20px; }
+        .btn-toggle-mode { background: rgba(0, 242, 254, 0.03); border: 1px solid var(--border-stark); color: var(--cyan-bright); padding: 8px 20px; border-radius: 20px; font-size: 11px; cursor: pointer; font-family: monospace; letter-spacing: 1px; transition: all 0.3s ease; font-weight: bold; }
+        .btn-toggle-mode.voice-active { border-color: var(--orange-alert); color: var(--orange-alert); background: rgba(255, 85, 0, 0.08); box-shadow: 0 0 15px rgba(255, 85, 0, 0.15); }
+        
+        .speech-and-results { margin-bottom: 20px; width: 100%; box-sizing: border-box; }
+        .jarvis-comment { font-size: 14px; color: var(--cyan-bright); line-height: 1.5; text-align: left; background: rgba(0, 4, 15, 0.65); padding: 14px; border-radius: 12px; border: 1px solid rgba(0, 242, 254, 0.12); white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow-y: auto; font-weight: 300; box-shadow: inset 0 0 15px rgba(0, 242, 254, 0.05); }
+        .jarvis-comment.voice-style { border-color: rgba(255, 85, 0, 0.2); color: #ffaa66; }
+        
+        .command-area { position: relative; width: 100%; display: flex; align-items: center; box-sizing: border-box; }
+        .command-area.disabled { opacity: 0.15; pointer-events: none; }
+        .stark-input { flex: 1; height: 44px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-stark); border-radius: 22px; padding: 0 50px 0 16px; color: white; font-size: 14px; outline: none; box-sizing: border-box; -webkit-appearance: none; }
+        .stark-input:focus { border-color: var(--cyan-bright); }
+        .btn-send { position: absolute; right: 5px; top: 5px; background: rgba(0, 242, 254, 0.08); border: 1px solid var(--cyan-bright); color: var(--cyan-bright); width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 15px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="mainframe-container">
+        <div class="orb-master-zone"><div class="orb-outer"><canvas id="canvas-orb" width="120" height="120"></canvas></div></div>
+        
+        <div class="mode-selector-zone">
+            <button id="mode-toggle-button" class="btn-toggle-mode" onclick="alternarModalidadInteraccion()">MODO ESCRITURA NATIVA</button>
+        </div>
+        
+        <div class="speech-and-results"><div class="jarvis-comment" id="jarvis-comment-text">Mainframe activo en Google Colab. Estoy a sus órdenes, Señor.</div></div>
+        
+        <div class="command-area" id="input-control-zone">
+            <input type="text" class="stark-input" id="stark-query" placeholder="Dígame qué necesita, Señor..." autocomplete="off">
+            <button class="btn-send" onclick="enviarAccionManualmente()">⬈</button>
+        </div>
+    </div>
+    
+    <script>
+        const canvas = document.getElementById('canvas-orb');
+        const ctx = canvas.getContext('2d');
+        const commentEl = document.getElementById('jarvis-comment-text');
+        const queryInput = document.getElementById('stark-query');
+        const modeBtn = document.getElementById('mode-toggle-button');
+        const inputZone = document.getElementById('input-control-zone');
+        
+        let orbAngle = 0, currentMode = "IDLE", touchY = 0;
+        let sistemaInteractiva = "TEXTO"; 
+        let reconocimientoVozNativo = null;
+
+        function dibujarOrbe() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            let cx = canvas.width / 2, cy = canvas.height / 2, r = 35;
+            
+            if (currentMode === "PROCESSING") orbAngle += 0.18;
+            else if (sistemaInteractiva === "VOZ") orbAngle += 0.07;
+            else orbAngle += 0.025;
+            
+            for (let i = -4; i <= 4; i++) {
+                let lat = (i * Math.PI) / 10;
+                let currR = r * Math.cos(lat);
+                let y = cy + r * Math.sin(lat) * Math.sin(orbAngle * 0.4 + touchY);
+                
+                if (currentMode === "PROCESSING") {
+                    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+                } else if (sistemaInteractiva === "VOZ") {
+                    ctx.strokeStyle = `rgba(255, 85, 0, ${0.5 - Math.abs(i) * 0.08})`; ctx.lineWidth = 1.2;
+                } else {
+                    ctx.strokeStyle = `rgba(0, 242, 254, ${0.5 - Math.abs(i) * 0.08})`; ctx.lineWidth = 1.1;
+                }
+                ctx.beginPath(); ctx.ellipse(cx, y, currR, currR * Math.cos(orbAngle), 0, 0, Math.PI * 2); ctx.stroke();
+            }
+            requestAnimationFrame(dibujarOrbe);
+        }
+        dibujarOrbe();
+
+        function procesarCerebroJarvis(query) {
+            const q = query.toLowerCase();
+            if (q.includes("hola") || q.includes("buenos días") || q.includes("buenas tardes")) {
+                return "Muy buenas, Señor. Todos los sistemas del mainframe en Google Colab se encuentran operativos y calibrados al cien por ciento. ¿En qué puedo asistirle hoy?";
+            }
+            if (q.includes("gracias") || q.includes("buen trabajo") || q.includes("excelente")) {
+                return "No tiene nada que agradecer, Señor. Es un absoluto placer velar por la integridad de sus laboratorios.";
+            }
+            if (q.includes("quién eres") || q.includes("tu nombre") || q.includes("qué haces")) {
+                return "Soy J.A.R.V.I.S., su asistente de confianza. Estoy enlazado a esta terminal de Colab para procesar sus directrices.";
+            }
+            if (q.includes("cómo estás") || q.includes("estado") || q.includes("diagnóstico")) {
+                return "Mis núcleos virtuales se encuentran estables y el entorno de Google trabaja en perfectas condiciones, Señor. Todo marcha en orden.";
+            }
+            if (q.includes("busca") || q.includes("buscar") || q.includes("investiga")) {
+                return "Entendido, Señor. He desplegado mis protocolos de rastreo en segundo plano a través de los nodos de red disponibles.";
+            }
+            return "He recibido su transmisión, Señor. Sus datos han sido indexados correctamente en el búfer conversacional.";
+        }
+
+        function hablarComoJarvisLatino(texto) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const mensaje = new SpeechSynthesisUtterance(texto);
+                mensaje.lang = 'es-MX'; 
+                mensaje.rate = 0.93;    
+                mensaje.pitch = 0.80;   
+                mensaje.onend = () => { ReiniciarEscuchaSiEsModoVoz(); };
+                window.speechSynthesis.speak(mensaje);
+            }
+        }
+
+        function inicializarReconocimientoDeVoz() {
+            const SpeechObj = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechObj) {
+                commentEl.innerText = "Sistemas bloqueados por el contenedor del navegador web. Cambie a modo Escritura.";
+                return;
+            }
+            reconocimientoVozNativo = new SpeechObj();
+            reconocimientoVozNativo.lang = 'es-MX';
+            reconocimientoVozNativo.continuous = false;
+            reconocimientoVozNativo.interimResults = false;
+
+            reconocimientoVozNativo.onstart = () => { if (currentMode !== "PROCESSING") commentEl.innerText = "Le escucho atentamente, Señor..."; };
+            reconocimientoVozNativo.onerror = () => { ReiniciarEscuchaSiEsModoVoz(); };
+            reconocimientoVozNativo.onend = () => { ReiniciarEscuchaSiEsModoVoz(); };
+
+            reconocimientoVozNativo.onresult = (event) => {
+                const transcripcion = event.results[0][0].transcript;
+                ejecutarFlujo(transcripcion);
+            };
+        }
+
+        function alternarModalidadInteraccion() {
+            if ('speechSynthesis' in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance("")); 
+
+            if (sistemaInteractiva === "TEXTO") {
+                sistemaInteractiva = "VOZ";
+                modeBtn.innerText = "🎙️ MODO VOZ ACTIVA";
+                modeBtn.classList.add('voice-active');
+                commentEl.classList.add('voice-style');
+                inputZone.classList.add('disabled');
+                queryInput.blur();
+                
+                if (!reconocimientoVozNativo) inicializarReconocimientoDeVoz();
+                if (reconocimientoVozNativo) try { reconocimientoVozNativo.start(); } catch(e){}
+            } else {
+                sistemaInteractiva = "TEXTO";
+                modeBtn.innerText = "MODO ESCRITURA NATIVA";
+                modeBtn.classList.remove('voice-active');
+                commentEl.classList.remove('voice-style');
+                inputZone.classList.remove('disabled');
+                commentEl.innerText = "Matriz de comunicación cambiada a texto manual, Señor.";
+                if (reconocimientoVozNativo) { reconocimientoVozNativo.onend = null; reconocimientoVozNativo.stop(); }
+            }
+        }
+
+        function ReiniciarEscuchaSiEsModoVoz() {
+            if (sistemaInteractiva === "VOZ" && currentMode !== "PROCESSING") {
+                setTimeout(() => { try { reconocimientoVozNativo.start(); } catch(e){} }, 400);
+            }
+        }
+
+        function ejecutarFlujo(queryTexto) {
+            currentMode = "PROCESSING";
+            commentEl.innerText = "Analizando flujos semánticos...";
+            
+            setTimeout(() => {
+                const respuesta = procesarCerebroJarvis(queryTexto);
+                currentMode = "IDLE";
+                commentEl.innerText = respuesta;
+                hablarComoJarvisLatino(respuesta);
+            }, 500);
+        }
+
+        function enviarAccionManualmente() {
+            const query = queryInput.value.trim();
+            if (!query) return;
+            queryInput.value = "";
+            ejecutarFlujo(query);
+        }
+    </script>
+</body>
+</html>
